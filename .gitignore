@@ -1,0 +1,7 @@
+lead-base-template/leads.db
+lead-base-template/demo.csv
+lead-base-template/*.csv
+lead-base-template/!example.csv
+lead-base-template/__pycache__/
+__pycache__/
+.DS_Store

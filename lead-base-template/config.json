@@ -1,0 +1,28 @@
+{
+  "title": "Гипотеза: восстановление сайтов",
+  "key": "domain",
+  "columns": [
+    {"key": "domain", "label": "Сайт"},
+    {"key": "company", "label": "Компания"},
+    {"key": "segment", "label": "Сегм."},
+    {"key": "industry", "label": "Ниша"},
+    {"key": "city", "label": "Город"},
+    {"key": "revenue_mln", "label": "Выручка, млн"},
+    {"key": "email_alive", "label": "Живой email"}
+  ],
+  "labels": {"cms": "CMS", "phone": "Телефон", "score": "Баллы"},
+  "filters": ["segment", "industry", "city", "email_alive", "cms"],
+  "min_filters": ["revenue_mln"],
+  "search": ["domain", "company", "phone"],
+  "sort": "score",
+  "statuses": [
+    {"key": "new", "label": "Новый"},
+    {"key": "contact", "label": "Контакт"},
+    {"key": "meeting", "label": "Встреча"},
+    {"key": "offer", "label": "КП"},
+    {"key": "won", "label": "Передан в CRM"},
+    {"key": "no_answer", "label": "Не отвечает"},
+    {"key": "refused", "label": "Отказ"}
+  ],
+  "password": ""
+}

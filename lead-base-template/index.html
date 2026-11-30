@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>База лидов</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2433; --muted:#6b7385; --line:#e3e6ee; --accent:#6c4cf1; --soft:#efeaff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  header .sub { color:var(--muted); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; align-items:center; }
+  select, input, textarea, button { font:inherit; padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 20px 10px; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:4px 11px; background:#fff; cursor:pointer; }
+  .chip.on { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+  .chip b { font-weight:600; margin-left:4px; }
+  main { padding:0 20px 30px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-weight:600; color:var(--muted); background:#fafbfd; }
+  tr.row:hover { background:#f8f6ff; cursor:pointer; }
+  .st { display:inline-block; padding:2px 8px; border-radius:6px; background:var(--soft); color:var(--accent); font-size:12px; }
+  .total { color:var(--muted); margin:0 0 8px; }
+  aside { position:fixed; top:0; right:0; width:min(460px,100%); height:100%; background:#fff; border-left:1px solid var(--line);
+          box-shadow:-8px 0 24px rgba(0,0,0,.06); padding:18px; overflow:auto; display:none; }
+  aside.open { display:block; }
+  aside h2 { margin:0 0 4px; font-size:17px; }
+  dl { display:grid; grid-template-columns:130px 1fr; gap:4px 10px; margin:14px 0; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-word; }
+  .note { border-top:1px solid var(--line); padding:8px 0; }
+  .note small { color:var(--muted); }
+  .row2 { display:flex; gap:8px; margin:8px 0; }
+  .row2 > * { flex:1; }
+  textarea { width:100%; min-height:70px; }
+  .x { float:right; border:none; font-size:20px; background:none; }
+</style>
+</head>
+<body>
+<header><h1 id="title">База лидов</h1><span class="sub">отдельная база и воронка для отдела продаж</span></header>
+<div class="bar" id="filters"></div>
+<div class="chips" id="chips"></div>
+<main>
+  <p class="total" id="total"></p>
+  <table><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+</main>
+<aside id="card"></aside>
+<script>
+let META, STATE = {status:""};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const label = k => (META.config.columns.find(c => c.key === k) || {}).label || (META.config.labels || {})[k] || k;
+const stLabel = k => (META.config.statuses.find(s => s.key === k) || {}).label || k;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  return r.json();
+}
+function query() {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(STATE)) if (v) p.set(k, v);
+  return p.toString();
+}
+async function init() {
+  META = await api("/api/meta");
+  $("#title").textContent = META.config.title;
+  document.title = META.config.title;
+  const f = $("#filters");
+  f.innerHTML = `<input id="q" placeholder="Поиск: сайт, компания, телефон" size="28">` +
+    META.config.filters.map(c => `<select data-k="${c}"><option value="">${esc(label(c))}: все</option>` +
+      (META.values[c] || []).map(v => `<option>${esc(v)}</option>`).join("") + `</select>`).join("") +
+    (META.config.min_filters || []).map(c => `<input data-k="min_${c}" type="number" placeholder="${esc(label(c))} от" style="width:140px">`).join("") +
+    `<button id="reset">Сбросить</button><button class="primary" id="exp">Выгрузить CSV</button>`;
+  f.querySelectorAll("select,input[data-k]").forEach(el => el.onchange = () => { STATE[el.dataset.k] = el.value; load(); });
+  $("#q").oninput = e => { STATE.q = e.target.value; clearTimeout(window._t); window._t = setTimeout(load, 250); };
+  $("#reset").onclick = () => { STATE = {status:""}; f.querySelectorAll("select,input").forEach(el => el.value = ""); load(); };
+  $("#exp").onclick = () => location.href = "/api/export.csv?" + query();
+  $("#thead").innerHTML = "<tr>" + META.config.columns.map(c => `<th>${esc(c.label)}</th>`).join("") + "<th>Статус</th><th>Ответственный</th></tr>";
+  load();
+}
+async function load() {
+  const d = await api("/api/leads?" + query());
+  const all = Object.values(d.counts).reduce((a, b) => a + b, 0);
+  $("#chips").innerHTML = `<span class="chip ${STATE.status ? "" : "on"}" data-s="">Все<b>${all}</b></span>` +
+    META.config.statuses.map(s => `<span class="chip ${STATE.status === s.key ? "on" : ""}" data-s="${s.key}">${esc(s.label)}<b>${d.counts[s.key] || 0}</b></span>`).join("");
+  $("#chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { STATE.status = c.dataset.s; load(); });
+  $("#total").textContent = `Найдено: ${d.total}` + (d.total > 500 ? " (показаны первые 500, выгрузка CSV отдает все)" : "");
+  $("#tbody").innerHTML = d.items.map(l => `<tr class="row" data-id="${esc(l.id)}">` +
+    META.config.columns.map(c => `<td>${esc(l[c.key])}</td>`).join("") +
+    `<td><span class="st">${esc(stLabel(l.status))}</span></td><td>${esc(l.assignee)}</td></tr>`).join("");
+  $("#tbody").querySelectorAll("tr").forEach(tr => tr.onclick = () => openCard(tr.dataset.id));
+}
+async function openCard(id) {
+  const d = await api("/api/lead/" + encodeURIComponent(id));
+  const l = d.lead, skip = new Set(["id","status","assignee","next_touch","updated_at"]);
+  const card = $("#card");
+  card.innerHTML = `<button class="x" id="close">×</button><h2>${esc(l.company || l.id)}</h2><div>${esc(l.id)}</div>
+    <div class="row2"><select id="st">${META.config.statuses.map(s => `<option value="${s.key}" ${s.key === l.status ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>
+    <input id="as" placeholder="Ответственный" value="${esc(l.assignee)}" list="people"><datalist id="people">${META.assignees.map(a => `<option>${esc(a)}</option>`).join("")}</datalist></div>
+    <div class="row2"><label>Следующее касание <input id="nt" type="date" value="${esc(l.next_touch)}"></label></div>
+    <textarea id="note" placeholder="Итог касания: что сказали, что дальше"></textarea>
+    <div class="row2"><button class="primary" id="save">Сохранить</button></div>
+    <dl>${Object.keys(l).filter(k => !skip.has(k)).map(k => `<dt>${esc(label(k))}</dt><dd>${esc(l[k])}</dd>`).join("")}</dl>
+    <h3>История</h3>${d.notes.map(n => `<div class="note"><small>${esc(n.created_at)} ${esc(n.author)}</small><div>${esc(n.text)}</div></div>`).join("") || "<p>Пока пусто</p>"}`;
+  card.classList.add("open");
+  $("#close").onclick = () => card.classList.remove("open");
+  $("#save").onclick = async () => {
+    await api("/api/lead/" + encodeURIComponent(id), {status:$("#st").value, assignee:$("#as").value,
+      next_touch:$("#nt").value, note:$("#note").value, author:$("#as").value});
+    await openCard(id); load();
+  };
+}
+init();
+</script>
+</body>
+</html>
