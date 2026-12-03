@@ -1,0 +1,120 @@
+{
+  "threshold": 5,
+  "top_n": 100,
+  "wave1_segments": [
+    "A",
+    "B"
+  ],
+  "skew_field": "industry",
+  "skew_max_share": 0.5,
+  "exclude": [
+    {
+      "field": "industry",
+      "op": "in",
+      "value": [
+        "Блог или визитка"
+      ],
+      "why": "не торговая компания"
+    }
+  ],
+  "rules": [
+    {
+      "field": "revenue_mln",
+      "op": "gte",
+      "value": 600,
+      "points": 4,
+      "why": "выручка 600+ млн (ядро)",
+      "exclusive_group": "revenue"
+    },
+    {
+      "field": "revenue_mln",
+      "op": "between",
+      "value": [
+        100,
+        600
+      ],
+      "points": 2,
+      "why": "выручка 100-600 млн",
+      "exclusive_group": "revenue"
+    },
+    {
+      "field": "revenue_mln",
+      "op": "between",
+      "value": [
+        0,
+        100
+      ],
+      "points": -2,
+      "why": "мелкая компания (до 100 млн)",
+      "exclusive_group": "revenue"
+    },
+    {
+      "field": "site_now",
+      "op": "in",
+      "value": [
+        "не открывается",
+        "заглушка"
+      ],
+      "points": 2,
+      "why": "сайт лежит (триггер жив)"
+    },
+    {
+      "field": "is_shop",
+      "op": "eq",
+      "value": "да",
+      "points": 2,
+      "why": "магазин"
+    },
+    {
+      "field": "industry",
+      "op": "in",
+      "value": [
+        "Автозапчасти",
+        "Шины и диски"
+      ],
+      "points": 1,
+      "why": "профильная ниша"
+    },
+    {
+      "field": "cms",
+      "op": "eq",
+      "value": "1С-Битрикс",
+      "points": 1,
+      "why": "знакомая CMS"
+    }
+  ],
+  "segments": [
+    {
+      "key": "A",
+      "min_score": 7,
+      "when": [
+        {
+          "field": "phone",
+          "op": "nonempty"
+        }
+      ]
+    },
+    {
+      "key": "Добрать",
+      "min_score": 3,
+      "when": [
+        {
+          "field": "revenue_mln",
+          "op": "empty"
+        },
+        {
+          "field": "is_shop",
+          "op": "eq",
+          "value": "да"
+        }
+      ]
+    },
+    {
+      "key": "B",
+      "min_score": 5
+    },
+    {
+      "key": "C"
+    }
+  ]
+}

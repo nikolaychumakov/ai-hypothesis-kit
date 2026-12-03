@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Отдельная база и воронка для отдела продаж под одну гипотезу.
+"""Мини-CRM под одну гипотезу: отдельная база и воронка для отдела продаж.
 
 Без зависимостей: только Python 3.9+ и SQLite из стандартной библиотеки.
 
-    python3 server.py --demo              # создать demo.csv с вымышленными компаниями и загрузить
+    python3 server.py --demo              # загрузить вымышленные компании для пробы
     python3 server.py --import leads.csv  # загрузить свой CSV (повторная загрузка обновляет поля, статусы не трогает)
     python3 server.py                     # открыть http://localhost:8787
 
-Что показывать и по чему фильтровать, задается в config.json (см. README.md).
+Что показывать, по чему фильтровать, какие сегменты и статусы, задается в config.json (см. README.md).
 """
 import argparse
+import base64
 import csv
 import datetime as dt
 import io
@@ -17,8 +18,6 @@ import json
 import os
 import random
 import sqlite3
-import sys
-import base64
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -26,11 +25,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(HERE, "leads.db")
 CONFIG = os.path.join(HERE, "config.json")
 INDEX = os.path.join(HERE, "index.html")
+# Служебные имена: такие колонки в CSV не загружаются, их ведет сама CRM
+SERVICE = {"id", "status", "status_label", "assignee", "next_touch", "updated_at", "rank", "last_note"}
 
 
 def load_config():
     with open(CONFIG, encoding="utf-8") as f:
-        return json.load(f)
+        cfg = json.load(f)
+    cfg.setdefault("segment_field", "segment")
+    cfg.setdefault("reason_field", "score_reason")
+    cfg.setdefault("top_n", 100)
+    cfg.setdefault("wave_field", "wave1")
+    cfg.setdefault("closed_statuses", [])
+    return cfg
 
 
 def db():
@@ -51,80 +58,134 @@ def now():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
-def import_csv(path, cfg):
+def num(v):
+    try:
+        return float(str(v).replace(" ", "").replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def import_rows(rows, cfg):
+    """Новые строки добавляет, у старых обновляет поля из CSV. Статусы, ответственных и заметки не трогает."""
     key = cfg["key"]
-    first_status = cfg["statuses"][0]["key"]
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
     if not rows or key not in rows[0]:
-        sys.exit(f"В CSV нет колонки «{key}» (ключ из config.json)")
+        raise ValueError(f"В CSV нет колонки «{key}» (ключ из config.json)")
+    first_status = cfg["statuses"][0]["key"]
     conn = db()
-    added = updated = 0
+    added = updated = skipped = 0
     for r in rows:
         lid = (r.get(key) or "").strip()
         if not lid:
+            skipped += 1
             continue
-        data = json.dumps(r, ensure_ascii=False)
-        if conn.execute("SELECT 1 FROM leads WHERE id=?", (lid,)).fetchone():
-            conn.execute("UPDATE leads SET data=? WHERE id=?", (data, lid))
+        r = {k: (v or "").strip() for k, v in r.items() if k and k not in SERVICE}
+        old = conn.execute("SELECT data FROM leads WHERE id=?", (lid,)).fetchone()
+        if old:
+            merged = {**json.loads(old["data"]), **r}
+            conn.execute("UPDATE leads SET data=? WHERE id=?", (json.dumps(merged, ensure_ascii=False), lid))
             updated += 1
         else:
-            conn.execute("INSERT INTO leads(id,data,status,updated_at) VALUES(?,?,?,?)", (lid, data, first_status, now()))
+            conn.execute("INSERT INTO leads(id,data,status,updated_at) VALUES(?,?,?,?)",
+                         (lid, json.dumps(r, ensure_ascii=False), first_status, now()))
             added += 1
     conn.commit()
-    print(f"Загружено: новых {added}, обновлено {updated}")
+    return {"added": added, "updated": updated, "skipped": skipped}
+
+
+def read_csv_text(text):
+    text = text.lstrip("﻿")
+    sample = text[:4096]
+    delim = ";" if sample.count(";") > sample.count(",") else ","
+    return list(csv.DictReader(io.StringIO(text), delimiter=delim))
+
+
+def import_file(path, cfg):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        res = import_rows(read_csv_text(f.read()), cfg)
+    print(f"Загружено: новых {res['added']}, обновлено {res['updated']}, без ключа {res['skipped']}")
 
 
 def make_demo(path):
+    """Вымышленные компании под config.json из комплекта (гипотеза про сбой хостинга)."""
     random.seed(7)
-    industries = ["Автозапчасти", "Шины и диски", "Мебель", "Стройматериалы", "Инструмент", "Электрика", "Сантехника"]
+    industries = ["Автозапчасти", "Мебель", "Стройматериалы", "Инструмент", "Электрика", "Одежда", "Услуги"]
     cities = ["Москва", "Санкт-Петербург", "Екатеринбург", "Казань", "Новосибирск", "Краснодар", "Самара"]
-    cms = ["1С-Битрикс", "WordPress", "OpenCart", "Tilda", "своя"]
     with open(path, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["domain", "company", "segment", "industry", "city", "cms", "revenue_mln", "email_alive", "phone", "score"])
+        w.writerow(["domain", "company", "segment", "industry", "city", "site_now", "revenue_mln",
+                    "email_status", "phone", "score", "score_reason"])
         for i in range(1, 301):
             ind = random.choice(industries)
-            seg = "A" if ind in ("Автозапчасти", "Шины и диски") else random.choice(["B", "B", "E"])
-            rev = random.choice(["", "", str(random.randint(20, 300)), str(random.randint(300, 900)), str(random.randint(900, 5000))])
-            w.writerow([f"demo-shop-{i:03d}.example", f"ООО «Демо {i:03d}»", seg, ind, random.choice(cities),
-                        random.choice(cms), rev, random.choice(["да", "да", "нет"]),
-                        f"+7 900 000-{i:02d}-{i % 100:02d}"[:16], random.randint(3, 10)])
+            shop = ind != "Услуги" and random.random() < 0.7
+            rev = random.choice([None, None, random.randint(20, 300), random.randint(300, 900), random.randint(900, 5000)])
+            site = random.choice(["не открывается", "не открывается", "заглушка", "работает"])
+            score, why = 0, []
+            if rev and rev >= 600:
+                score += 4; why.append("выручка 600+ млн +4")
+            elif rev and rev >= 100:
+                score += 2; why.append("выручка 100-600 млн +2")
+            if shop:
+                score += 3; why.append("магазин +3")
+            if site != "работает":
+                score += 2; why.append("сайт лежит +2")
+            if ind == "Автозапчасти":
+                score += 1; why.append("профильная ниша +1")
+            seg = "A" if score >= 7 else "B" if score >= 5 else "C"
+            w.writerow([f"demo-{i:03d}.example", f"ООО «Демо {i:03d}»", seg, ind, random.choice(cities), site,
+                        rev or "", random.choice(["ok", "ok", "no_mx"]), f"+7 900 000-{i // 100:02d}-{i % 100:02d}",
+                        score, "; ".join(why)])
     print(f"Демо-данные: {path} (все компании вымышленные)")
 
 
-def lead_dict(row, cfg):
+def lead_dict(row):
     d = json.loads(row["data"])
     d.update(id=row["id"], status=row["status"], assignee=row["assignee"], next_touch=row["next_touch"],
              updated_at=row["updated_at"])
     return d
 
 
+def all_leads(cfg):
+    leads = [lead_dict(r) for r in db().execute("SELECT * FROM leads")]
+    sort = cfg.get("sort")
+    if sort:
+        leads.sort(key=lambda l: -(num(l.get(sort)) or 0))
+    for i, l in enumerate(leads, 1):
+        l["rank"] = i
+    return leads
+
+
+def in_wave(d, cfg):
+    """Первая волна: колонка wave1 из score.py, а если ее нет, первые top_n по баллам."""
+    wf = cfg["wave_field"]
+    if wf in d:
+        return str(d[wf]).lower() in ("да", "yes", "1", "true")
+    return d["rank"] <= int(cfg["top_n"])
+
+
 def matches(d, q, cfg):
-    for col in cfg.get("filters", []):
+    for col in cfg.get("filters", []) + [cfg["segment_field"]]:
         v = q.get(col)
         if v and str(d.get(col, "")) != v:
             return False
     for col in cfg.get("min_filters", []):
-        v = q.get("min_" + col)
-        if v:
-            try:
-                if float(d.get(col) or "nan") < float(v):
-                    return False
-            except ValueError:
+        v = num(q.get("min_" + col))
+        if v is not None:
+            x = num(d.get(col))
+            if x is None or x < v:
                 return False
     for k in ("status", "assignee"):
         if q.get(k) and d.get(k) != q[k]:
             return False
-    s = (q.get("q") or "").lower()
+    if q.get("top") and not in_wave(d, cfg):
+        return False
+    if q.get("due"):
+        today = dt.date.today().isoformat()
+        if not d.get("next_touch") or d["next_touch"] > today or d["status"] in cfg["closed_statuses"]:
+            return False
+    s = (q.get("q") or "").lower().strip()
     if s and not any(s in str(d.get(c, "")).lower() for c in cfg.get("search", [cfg["key"]])):
         return False
     return True
-
-
-def all_leads(cfg):
-    conn = db()
-    return [lead_dict(r, cfg) for r in conn.execute("SELECT * FROM leads")]
 
 
 class H(BaseHTTPRequestHandler):
@@ -175,25 +236,25 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, f.read(), "text/html; charset=utf-8")
         if u.path == "/api/meta":
             leads = all_leads(cfg)
-            values = {c: sorted({str(l.get(c, "")) for l in leads if l.get(c, "") != ""}) for c in cfg.get("filters", [])}
+            cols = cfg.get("filters", []) + [cfg["segment_field"]]
+            values = {c: sorted({str(l.get(c, "")) for l in leads if l.get(c, "") != ""}) for c in cols}
             return self.json({"config": {k: v for k, v in cfg.items() if k != "password"}, "values": values,
                               "assignees": sorted({l["assignee"] for l in leads if l["assignee"]})})
         if u.path == "/api/leads":
-            leads = [l for l in all_leads(cfg) if matches(l, {**q, "status": ""}, cfg)]
+            leads = all_leads(cfg)
+            base = [l for l in leads if matches(l, {**q, "status": "", cfg["segment_field"]: ""}, cfg)]
+            seg_counts = {}
+            for l in base:
+                s = str(l.get(cfg["segment_field"], ""))
+                seg_counts[s] = seg_counts.get(s, 0) + 1
+            by_seg = [l for l in base if not q.get(cfg["segment_field"]) or str(l.get(cfg["segment_field"], "")) == q[cfg["segment_field"]]]
             counts = {}
-            for l in leads:
+            for l in by_seg:
                 counts[l["status"]] = counts.get(l["status"], 0) + 1
-            if q.get("status"):
-                leads = [l for l in leads if l["status"] == q["status"]]
-            sort = cfg.get("sort")
-            if sort:
-                def sk(l):
-                    try:
-                        return -float(l.get(sort) or 0)
-                    except ValueError:
-                        return 0
-                leads.sort(key=sk)
-            return self.json({"total": len(leads), "counts": counts, "items": leads[:500]})
+            items = [l for l in by_seg if not q.get("status") or l["status"] == q["status"]]
+            return self.json({"total": len(items), "counts": counts, "segments": seg_counts,
+                              "due": sum(1 for l in leads if matches(l, {"due": "1"}, cfg)),
+                              "wave": sum(1 for l in leads if in_wave(l, cfg)), "items": items[:500]})
         if u.path.startswith("/api/lead/"):
             lid = urllib.parse.unquote(u.path[len("/api/lead/"):])
             conn = db()
@@ -201,16 +262,23 @@ class H(BaseHTTPRequestHandler):
             if not r:
                 return self.json({"error": "нет такого"}, 404)
             notes = [dict(n) for n in conn.execute("SELECT * FROM notes WHERE lead_id=? ORDER BY id DESC", (lid,))]
-            return self.json({"lead": lead_dict(r, cfg), "notes": notes})
+            return self.json({"lead": lead_dict(r), "notes": notes})
         if u.path == "/api/export.csv":
             leads = [l for l in all_leads(cfg) if matches(l, q, cfg)]
+            conn = db()
+            last = {r["lead_id"]: r["text"] for r in conn.execute("SELECT lead_id, text FROM notes ORDER BY id")}
+            labels = {s["key"]: s["label"] for s in cfg["statuses"]}
+            for l in leads:
+                l["status_label"] = labels.get(l["status"], l["status"])
+                l["last_note"] = last.get(l["id"], "")
             cols = list(dict.fromkeys([k for l in leads for k in l.keys()]))
             buf = io.StringIO()
             w = csv.DictWriter(buf, fieldnames=cols)
             w.writeheader()
             w.writerows(leads)
+            name = "leads_" + dt.date.today().isoformat() + ".csv"
             return self.send(200, "﻿" + buf.getvalue(), "text/csv; charset=utf-8",
-                             {"Content-Disposition": "attachment; filename=leads.csv"})
+                             {"Content-Disposition": f"attachment; filename={name}"})
         self.send(404, "not found", "text/plain")
 
     def do_POST(self):
@@ -218,7 +286,13 @@ class H(BaseHTTPRequestHandler):
             return
         u = urllib.parse.urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
-        body = json.loads(self.rfile.read(n) or b"{}")
+        raw = self.rfile.read(n)
+        if u.path == "/api/import":
+            try:
+                return self.json(import_rows(read_csv_text(raw.decode("utf-8-sig")), self.cfg))
+            except (ValueError, UnicodeDecodeError) as e:
+                return self.json({"error": str(e)}, 400)
+        body = json.loads(raw or b"{}")
         if u.path.startswith("/api/lead/"):
             lid = urllib.parse.unquote(u.path[len("/api/lead/"):])
             conn = db()
@@ -238,23 +312,25 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--import", dest="imp")
-    ap.add_argument("--demo", action="store_true")
-    ap.add_argument("--host", default="127.0.0.1")
+    ap = argparse.ArgumentParser(description="Мини-CRM под гипотезу")
+    ap.add_argument("--import", dest="imp", help="загрузить CSV")
+    ap.add_argument("--demo", action="store_true", help="загрузить вымышленные компании")
+    ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0, чтобы открыть доступ из сети (задайте password)")
     ap.add_argument("--port", type=int, default=8787)
     a = ap.parse_args()
     cfg = load_config()
     if a.demo:
         p = os.path.join(HERE, "demo.csv")
         make_demo(p)
-        import_csv(p, cfg)
+        import_file(p, cfg)
         return
     if a.imp:
-        import_csv(a.imp, cfg)
+        import_file(a.imp, cfg)
         return
+    if a.host != "127.0.0.1" and not cfg.get("password"):
+        print("Внимание: доступ из сети без пароля. Задайте password в config.json.")
     H.cfg = cfg
-    print(f"Открыть: http://{a.host}:{a.port}")
+    print(f"Открыть: http://{'localhost' if a.host == '127.0.0.1' else a.host}:{a.port}  (остановить: Ctrl+C)")
     ThreadingHTTPServer((a.host, a.port), H).serve_forever()
 
 

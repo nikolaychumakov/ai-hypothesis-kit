@@ -1,7 +1,10 @@
 lead-base-template/leads.db
 lead-base-template/demo.csv
 lead-base-template/*.csv
-lead-base-template/!example.csv
+!lead-base-template/example.csv
 lead-base-template/__pycache__/
+**/leads.db
+baza-pod-gipotezu/assets/crm/demo.csv
+*.db-journal
 __pycache__/
 .DS_Store

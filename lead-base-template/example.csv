@@ -1,0 +1,2 @@
+domain,company,segment,industry,city,site_now,revenue_mln,email_status,phone,score,score_reason
+example-shop.example,ООО «Пример»,A,Автозапчасти,Москва,заглушка,850,ok,+7 900 000-00-00,9,выручка 600+ млн +4; магазин +3; сайт лежит +2

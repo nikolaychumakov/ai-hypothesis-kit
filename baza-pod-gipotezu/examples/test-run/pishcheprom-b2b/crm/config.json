@@ -1,0 +1,161 @@
+{
+  "title": "Пищепром: B2B-кабинет и маркетплейсы (аудит каналов продаж 60 тыс.)",
+  "key": "lead_key",
+  "columns": [
+    {
+      "key": "rank",
+      "label": "#"
+    },
+    {
+      "key": "company",
+      "label": "Компания"
+    },
+    {
+      "key": "segment",
+      "label": "Сегм."
+    },
+    {
+      "key": "score",
+      "label": "Баллы"
+    },
+    {
+      "key": "industry",
+      "label": "Подниша"
+    },
+    {
+      "key": "region",
+      "label": "Регион"
+    },
+    {
+      "key": "revenue_mln",
+      "label": "Выручка, млн"
+    },
+    {
+      "key": "vacancy_date",
+      "label": "Вакансия от"
+    },
+    {
+      "key": "phone",
+      "label": "Телефон"
+    },
+    {
+      "key": "email_status",
+      "label": "Почта"
+    }
+  ],
+  "labels": {
+    "lead_key": "Ключ (ИНН, если нет, сайт)",
+    "domain": "Сайт",
+    "inn": "ИНН",
+    "kind": "Вид (ul юрлицо, ip ИП)",
+    "okved": "ОКВЭД",
+    "revenue_year": "Год выручки",
+    "company_status": "Статус в реестре",
+    "exclude_reason": "Почему исключена",
+    "site_now": "Сайт сейчас",
+    "final_url": "Адрес после редиректа",
+    "b2b_cabinet": "B2B-кабинет на сайте",
+    "marketplaces": "На маркетплейсах",
+    "vacancy": "Вакансия",
+    "vacancy_days": "Дней с публикации",
+    "email": "Email компании",
+    "email_kind": "Тип адреса",
+    "telegram": "Telegram компании",
+    "source": "Источник",
+    "checked_at": "Проверено",
+    "score_reason": "За что баллы",
+    "top": "Первая волна",
+    "last_note": "Последняя заметка",
+    "wave1": "Первая волна"
+  },
+  "segment_field": "segment",
+  "segments": [
+    {
+      "key": "A",
+      "label": "A: звонить первыми"
+    },
+    {
+      "key": "B",
+      "label": "B: вторая волна или письмо"
+    },
+    {
+      "key": "Добрать",
+      "label": "Добрать: сайт, ИНН, выручка"
+    },
+    {
+      "key": "C",
+      "label": "C: в тесте не трогаем"
+    },
+    {
+      "key": "X",
+      "label": "X: исключены"
+    }
+  ],
+  "reason_field": "score_reason",
+  "filters": [
+    "industry",
+    "region",
+    "vacancy",
+    "b2b_cabinet",
+    "marketplaces",
+    "email_status",
+    "source",
+    "wave1"
+  ],
+  "min_filters": [
+    "revenue_mln",
+    "score"
+  ],
+  "search": [
+    "company",
+    "domain",
+    "inn",
+    "phone"
+  ],
+  "sort": "score",
+  "top_n": 90,
+  "statuses": [
+    {
+      "key": "new",
+      "label": "Новый"
+    },
+    {
+      "key": "no_answer",
+      "label": "Не дозвонились"
+    },
+    {
+      "key": "secretary",
+      "label": "Секретарь: выходим на ЛПР"
+    },
+    {
+      "key": "email_sent",
+      "label": "Письмо отправлено"
+    },
+    {
+      "key": "contact",
+      "label": "Разговор с ЛПР"
+    },
+    {
+      "key": "audit_offer",
+      "label": "Предложили аудит"
+    },
+    {
+      "key": "won",
+      "label": "Передан в amoCRM"
+    },
+    {
+      "key": "refused",
+      "label": "Отказ (не звонить, не писать)"
+    },
+    {
+      "key": "not_fit",
+      "label": "Не подходит"
+    }
+  ],
+  "closed_statuses": [
+    "won",
+    "refused",
+    "not_fit"
+  ],
+  "password": ""
+}

@@ -1,0 +1,40 @@
+{
+  "title": "Пример: сайты после сбоя хостинга",
+  "key": "domain",
+  "columns": [
+    {"key": "rank", "label": "#"},
+    {"key": "domain", "label": "Сайт"},
+    {"key": "company", "label": "Компания"},
+    {"key": "segment", "label": "Сегм."},
+    {"key": "score", "label": "Баллы"},
+    {"key": "industry", "label": "Ниша"},
+    {"key": "city", "label": "Город"},
+    {"key": "revenue_mln", "label": "Выручка, млн"},
+    {"key": "site_now", "label": "Сайт сейчас"},
+    {"key": "email_status", "label": "Почта"}
+  ],
+  "labels": {"phone": "Телефон", "score_reason": "За что баллы", "last_note": "Последняя заметка"},
+  "segment_field": "segment",
+  "segments": [
+    {"key": "A", "label": "A: звонить первыми"},
+    {"key": "B", "label": "B: вторая волна"},
+    {"key": "C", "label": "C: письмо или не трогаем"}
+  ],
+  "reason_field": "score_reason",
+  "filters": ["industry", "city", "site_now", "email_status"],
+  "min_filters": ["revenue_mln", "score"],
+  "search": ["domain", "company", "phone"],
+  "sort": "score",
+  "top_n": 100,
+  "statuses": [
+    {"key": "new", "label": "Новый"},
+    {"key": "contact", "label": "Был разговор"},
+    {"key": "meeting", "label": "Встреча"},
+    {"key": "offer", "label": "КП"},
+    {"key": "won", "label": "Передан в основную CRM"},
+    {"key": "no_answer", "label": "Не отвечает"},
+    {"key": "refused", "label": "Отказ"}
+  ],
+  "closed_statuses": ["won", "refused"],
+  "password": ""
+}

@@ -1,0 +1,49 @@
+{
+  "threshold": 5,
+  "top_n": 100,
+  "skew_field": "industry",
+  "skew_max_share": 0.5,
+  "rules": [
+    {
+      "field": "industry",
+      "op": "in",
+      "value": [
+        "Автозапчасти",
+        "Шины и диски"
+      ],
+      "points": 5,
+      "why": "профильная ниша"
+    },
+    {
+      "field": "is_shop",
+      "op": "eq",
+      "value": "да",
+      "points": 3,
+      "why": "магазин"
+    },
+    {
+      "field": "cms",
+      "op": "eq",
+      "value": "1С-Битрикс",
+      "points": 2,
+      "why": "наша CMS"
+    }
+  ],
+  "segments": [
+    {
+      "key": "A",
+      "min_score": 7
+    },
+    {
+      "key": "B",
+      "min_score": 5
+    },
+    {
+      "key": "C"
+    }
+  ],
+  "wave1_segments": [
+    "A",
+    "B"
+  ]
+}
