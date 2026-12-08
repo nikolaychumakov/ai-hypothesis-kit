@@ -1,2 +1,4 @@
-domain,company,segment,industry,city,site_now,revenue_mln,email_status,phone,score,score_reason
-example-shop.example,ООО «Пример»,A,Автозапчасти,Москва,заглушка,850,ok,+7 900 000-00-00,9,выручка 600+ млн +4; магазин +3; сайт лежит +2
+inn,domain,company,industry,city,site_now,revenue_mln,email,email_status,phone,score,score_reason
+0000000001,example-shop.example,ООО «Пример»,Автозапчасти,Москва,заглушка,850,info@example-shop.example,ok,+7 900 000-00-01,9,выручка 600+ млн +4; магазин +3; сайт лежит +2
+0000000002,,ООО «Без сайта»,Инструмент,Казань,,320,,,+7 900 000-00-02,4,выручка 100-600 млн +2; есть ИНН и телефон +2
+,second-shop.example,,Мебель,Самара,не открывается,,sales@second-shop.example,ok,+7 900 000-00-03,5,магазин +3; сайт лежит +2

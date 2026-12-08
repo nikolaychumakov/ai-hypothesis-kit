@@ -20,26 +20,34 @@
 | [SKILL.md](SKILL.md) | сам навык: порядок работы и правила |
 | [references/](references/) | вопросы интервью, источники, обогащение, проверка email, баллы и перекос, закон, шаблоны задач, уроки |
 | [scripts/](scripts/) | `check_sites.py` (жив ли сайт), `check_email.py` (почта без отправки писем), `score.py` (баллы, сегменты, отчет о перекосе) |
-| [assets/crm/](assets/crm/) | мини-CRM: `server.py`, `index.html`, `config.json` |
+| мини-CRM | код лежит в одном месте, в [lead-base-template](../lead-base-template/); в готовом архиве навыка он уже внутри (`assets/crm/`), в Claude Code его кладет вторая команда установки |
 | [examples/](examples/) | обезличенный кейс «сайты после сбоя хостинга» с весами до и после правки; [test-run/](examples/test-run/): полный прогон на вымышленной гипотезе (диалог, план, отчеты, задачи) |
 | [PROMPT.md](PROMPT.md) | упрощенная версия одним промптом для любой нейросети |
 
 ## Установка
 
 ### Claude Code
+Три команды: скачать набор, скопировать навык, положить в него мини-CRM.
 ```bash
 git clone https://github.com/nikolaychumakov/ai-hypothesis-kit.git
 ```
 ```bash
 cp -r ai-hypothesis-kit/baza-pod-gipotezu ~/.claude/skills/
 ```
-На Windows скопируйте папку в `%USERPROFILE%\.claude\skills\`. Перезапустите Claude Code. Чтобы навык был только в одном проекте, положите папку в `.claude/skills/` внутри проекта.
+```bash
+cp -r ai-hypothesis-kit/lead-base-template ~/.claude/skills/baza-pod-gipotezu/assets/crm
+```
+На Windows (командная строка):
+```
+xcopy /E /I ai-hypothesis-kit\baza-pod-gipotezu %USERPROFILE%\.claude\skills\baza-pod-gipotezu
+xcopy /E /I ai-hypothesis-kit\lead-base-template %USERPROFILE%\.claude\skills\baza-pod-gipotezu\assets\crm
+```
+Перезапустите Claude Code. Чтобы навык был только в одном проекте, кладите в `.claude/skills/` внутри проекта.
 
 ### Claude в браузере или приложении (claude.ai)
-1. Скачайте репозиторий (зеленая кнопка Code → Download ZIP) и распакуйте.
-2. Сожмите папку `baza-pod-gipotezu` в отдельный ZIP-архив (на Mac: правый клик → «Сжать»). Внутри архива должна быть сама папка, а не только файлы.
-3. Откройте Settings → Capabilities → Skills, нажмите Upload skill и выберите архив.
-4. В тех же настройках должно быть включено выполнение кода и создание файлов (Code execution and file creation).
+1. Скачайте готовый архив навыка: [baza-pod-gipotezu.zip](https://github.com/nikolaychumakov/ai-hypothesis-kit/raw/main/baza-pod-gipotezu.zip). Мини-CRM уже внутри, распаковывать и сжимать ничего не нужно.
+2. Откройте Settings → Capabilities → Skills, нажмите Upload skill и выберите архив.
+3. В тех же настройках должно быть включено выполнение кода и создание файлов (Code execution and file creation).
 
 Навыки доступны на платных тарифах Claude. В claude.ai навык выдаст план, веса и настроенную мини-CRM файлами; проверку сайтов и почты запускайте на своем компьютере командами, которые он даст (в облачной песочнице доступ в интернет может быть закрыт).
 

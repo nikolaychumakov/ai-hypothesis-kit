@@ -89,6 +89,6 @@ cp -r ai-hypothesis-kit/plan-gipotezy ~/.claude/skills/
 - [examples/02-b2b-vydumannaya.md](examples/02-b2b-vydumannaya.md): вымышленная B2B-гипотеза.
 
 ## Что дальше
-Если вердикт «запускать», базу и выход на рынок спланируйте с промптом [hypothesis-check](../hypothesis-check/), а отдельную базу для отдела продаж поднимите из шаблона [lead-base-template](../lead-base-template/).
+Если вердикт «запускать», базу под гипотезу соберите навыком [baza-pod-gipotezu](../baza-pod-gipotezu/): он даст план сбора, баллы и настроенную мини-CRM. Саму мини-CRM можно запустить и отдельно: [lead-base-template](../lead-base-template/).
 
 Лицензия MIT. Автор: Николай Чумаков, [e-comEXPERT](https://e-comexpert.ru).

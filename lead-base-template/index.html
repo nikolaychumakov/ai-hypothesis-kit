@@ -31,8 +31,14 @@
   td.due { color:var(--warn); font-weight:600; }
   .st { display:inline-block; padding:2px 8px; border-radius:6px; background:var(--soft); color:var(--accent); font-size:12px; }
   .total { color:var(--muted); margin:0 0 8px; }
-  .msg { margin:0 20px; padding:8px 12px; border-radius:8px; background:var(--soft); display:none; }
+  .msg { margin:10px 20px 0; padding:10px 40px 10px 14px; border-radius:8px; background:var(--soft); display:none; position:relative; }
   .msg.show { display:block; }
+  .msg.err { background:var(--warnbg); color:var(--warn); }
+  .msg .x { position:absolute; top:4px; right:8px; }
+  .msg table { margin-top:8px; width:auto; font-size:13px; }
+  .msg td, .msg th { padding:4px 10px; }
+  .msg .btns { margin-top:8px; display:flex; gap:8px; }
+  .more { margin:12px 0; }
   aside { position:fixed; top:0; right:0; width:min(480px,100%); height:100%; background:#fff; border-left:1px solid var(--line);
           box-shadow:-8px 0 24px rgba(0,0,0,.06); padding:18px; overflow:auto; display:none; }
   aside.open { display:block; }
@@ -63,15 +69,17 @@
 <main>
   <p class="total" id="total"></p>
   <table><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+  <button class="more" id="more" hidden>Показать еще</button>
 </main>
 <aside id="card"></aside>
 <script>
-let META, STATE = {status:""};
+let META, STATE = {status:""}, COLS = [], SHOWN = 0, TOTAL = 0;
+const NONE = "__none__";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const label = k => (META.config.columns.find(c => c.key === k) || {}).label || (META.config.labels || {})[k] || k;
 const stLabel = k => (META.config.statuses.find(s => s.key === k) || {}).label || k;
-const segLabel = k => ((META.config.segments || []).find(s => s.key === k) || {}).label || k || "без сегмента";
+const segLabel = k => k === NONE ? "без сегмента" : ((META.config.segments || []).find(s => s.key === k) || {}).label || k;
 const today = new Date().toISOString().slice(0, 10);
 
 async function api(path, body, raw) {
@@ -79,7 +87,34 @@ async function api(path, body, raw) {
   const r = await fetch(path, opt);
   return r.json();
 }
-function say(t) { const m = $("#msg"); m.textContent = t; m.classList.add("show"); setTimeout(() => m.classList.remove("show"), 6000); }
+// Сообщение висит, пока его не закроют крестиком
+function say(html, err) {
+  const m = $("#msg");
+  m.innerHTML = `<button class="x" title="Закрыть">×</button>` + html;
+  m.className = "msg show" + (err ? " err" : "");
+  m.querySelector(".x").onclick = () => m.className = "msg";
+}
+function csvCell(v) { v = String(v ?? ""); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function importReport(r) {
+  let html = `<b>Загрузка завершена.</b> Добавлено новых: ${r.added}. Обновлено: ${r.updated}. Пропущено: ${r.skipped}. ` +
+    `Статусы, ответственные и заметки не тронуты.`;
+  if (r.skipped) {
+    const rows = r.skipped_rows.slice(0, 20);
+    html += `<table><tr><th>Строка файла</th><th>Причина</th><th>Что в строке</th></tr>` +
+      rows.map(s => `<tr><td>${s.line}</td><td>${esc(s.reason)}</td><td>${esc(Object.values(s.row).filter(Boolean).slice(0, 4).join(", "))}</td></tr>`).join("") +
+      `</table>` + (r.skipped > 20 ? `<div>Показаны первые 20 из ${r.skipped}, все строки в файле ниже.</div>` : "") +
+      `<div class="btns"><button id="dlskip">Скачать пропущенные</button></div>`;
+  }
+  say(html);
+  if (r.skipped) $("#dlskip").onclick = () => {
+    const cols = ["line", "reason", ...new Set(r.skipped_rows.flatMap(s => Object.keys(s.row)))];
+    const lines = [cols.join(",")].concat(r.skipped_rows.map(s => cols.map(c =>
+      csvCell(c === "line" ? s.line : c === "reason" ? s.reason : s.row[c])).join(",")));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], {type: "text/csv"}));
+    a.download = "propushcheno.csv"; a.click();
+  };
+}
 function query() {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(STATE)) if (v) p.set(k, v);
@@ -91,7 +126,7 @@ async function init() {
   $("#title").textContent = C.title;
   document.title = C.title;
   const f = $("#filters");
-  f.innerHTML = `<input id="q" placeholder="Поиск: ${esc(C.search.map(label).join(", "))}" size="30">` +
+  f.innerHTML = `<input id="q" placeholder="Поиск по всем полям: компания, сайт, телефон, email..." size="36">` +
     C.filters.map(c => `<select data-k="${c}"><option value="">${esc(label(c))}: все</option>` +
       (META.values[c] || []).map(v => `<option>${esc(v)}</option>`).join("") + `</select>`).join("") +
     (C.min_filters || []).map(c => `<input data-k="min_${c}" type="number" placeholder="${esc(label(c))} от" style="width:130px">`).join("") +
@@ -105,38 +140,61 @@ async function init() {
     const file = e.target.files[0]; if (!file) return;
     const r = await api("/api/import", await file.text(), true);
     e.target.value = "";
-    if (r.error) return say("Ошибка: " + r.error);
-    say(`Загружено: новых ${r.added}, обновлено ${r.updated}` + (r.skipped ? `, без ключа ${r.skipped}` : "") + ". Статусы и заметки не тронуты.");
-    META = await api("/api/meta"); load();
+    if (r.error) return say("<b>Файл не загружен.</b> " + esc(r.error), true);
+    importReport(r);
+    META = await api("/api/meta"); setColumns(); load();
   };
-  $("#thead").innerHTML = "<tr>" + C.columns.map(c => `<th>${esc(c.label)}</th>`).join("") + "<th>Статус</th><th>Ответственный</th><th>Касание</th></tr>";
+  $("#more").onclick = () => load(true);
+  setColumns();
   load();
+}
+// Колонка сегмента появляется сама, если в данных есть сегменты
+function setColumns() {
+  const C = META.config, sf = C.segment_field;
+  COLS = [...C.columns];
+  if ((META.values[sf] || []).length && !COLS.some(c => c.key === sf)) COLS.splice(1, 0, {key: sf, label: "Сегмент"});
+  $("#thead").innerHTML = "<tr>" + COLS.map(c => `<th>${esc(c.label)}</th>`).join("") + "<th>Статус</th><th>Ответственный</th><th>Касание</th></tr>";
 }
 function chipRow(el, cap, items, onPick) {
   el.innerHTML = `<span class="cap">${cap}</span>` + items.map(i =>
     `<span class="chip ${i.cls || ""} ${i.on ? "on" : ""}" data-v="${esc(i.v)}">${esc(i.label)}<b>${i.n}</b></span>`).join("");
   el.querySelectorAll(".chip").forEach(c => c.onclick = () => { onPick(c.dataset.v); load(); });
 }
-async function load() {
+function rowHtml(l) {
+  return `<tr class="row" data-id="${esc(l.id)}">` + COLS.map(c => `<td>${esc(l[c.key])}</td>`).join("") +
+    `<td><span class="st">${esc(stLabel(l.status))}</span></td><td>${esc(l.assignee)}</td>` +
+    `<td class="${l.next_touch && l.next_touch <= today ? "due" : ""}">${esc(l.next_touch)}</td></tr>`;
+}
+async function load(more) {
   const C = META.config, sf = C.segment_field;
-  const d = await api("/api/leads?" + query());
+  const d = await api("/api/leads?" + query() + (more ? "&offset=" + SHOWN : ""));
+  if (more) {
+    $("#tbody").insertAdjacentHTML("beforeend", d.items.map(rowHtml).join(""));
+  } else {
+    $("#tbody").innerHTML = d.items.map(rowHtml).join("");
+    SHOWN = 0;
+  }
+  SHOWN += d.items.length; TOTAL = d.total;
+  $("#tbody").querySelectorAll("tr").forEach(tr => tr.onclick = () => openCard(tr.dataset.id));
+  $("#total").textContent = `Найдено: ${d.total}` + (SHOWN < d.total ? `, показано ${SHOWN}` : "");
+  const m = $("#more"); m.hidden = SHOWN >= d.total;
+  m.textContent = `Показать еще ${Math.min(200, d.total - SHOWN)}`;
+  if (more) return;
   const segAll = Object.values(d.segments).reduce((a, b) => a + b, 0);
   chipRow($("#quick"), "Быстро", [
     {v:"top", label:"Первая волна", n:d.wave, on:!!STATE.top},
     {v:"due", label:"Касание сегодня и раньше", n:d.due, on:!!STATE.due, cls:"hot"}],
     v => { STATE[v] = STATE[v] ? "" : "1"; });
-  const segKeys = [...new Set([...(C.segments || []).map(s => s.key), ...Object.keys(d.segments)])];
-  chipRow($("#segs"), "Сегмент", [{v:"", label:"Все", n:segAll, on:!STATE[sf]},
-    ...segKeys.map(k => ({v:k, label:segLabel(k), n:d.segments[k] || 0, on:STATE[sf] === k}))], v => { STATE[sf] = v; });
+  // Сегменты показываются, только если они есть в config.json или в данных
+  const segKeys = [...new Set([...(C.segments || []).map(s => s.key), ...Object.keys(d.segments).filter(k => k)])];
+  if (segKeys.length || (META.values[sf] || []).length) {
+    if (d.segments[""]) segKeys.push(NONE);
+    chipRow($("#segs"), "Сегмент", [{v:"", label:"Все", n:segAll, on:!STATE[sf]},
+      ...segKeys.map(k => ({v:k, label:segLabel(k), n:(k === NONE ? d.segments[""] : d.segments[k]) || 0, on:STATE[sf] === k}))], v => { STATE[sf] = v; });
+  } else $("#segs").innerHTML = "";
   const all = Object.values(d.counts).reduce((a, b) => a + b, 0);
   chipRow($("#chips"), "Статус", [{v:"", label:"Все", n:all, on:!STATE.status},
     ...C.statuses.map(s => ({v:s.key, label:s.label, n:d.counts[s.key] || 0, on:STATE.status === s.key}))], v => { STATE.status = v; });
-  $("#total").textContent = `Найдено: ${d.total}` + (d.total > 500 ? " (показаны первые 500, выгрузка CSV отдает все)" : "");
-  $("#tbody").innerHTML = d.items.map(l => `<tr class="row" data-id="${esc(l.id)}">` +
-    C.columns.map(c => `<td>${esc(l[c.key])}</td>`).join("") +
-    `<td><span class="st">${esc(stLabel(l.status))}</span></td><td>${esc(l.assignee)}</td>` +
-    `<td class="${l.next_touch && l.next_touch <= today ? "due" : ""}">${esc(l.next_touch)}</td></tr>`).join("");
-  $("#tbody").querySelectorAll("tr").forEach(tr => tr.onclick = () => openCard(tr.dataset.id));
 }
 async function openCard(id) {
   const C = META.config;

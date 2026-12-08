@@ -22,6 +22,6 @@ python3 scripts/score.py examples/test-run/pishcheprom-b2b/companies.csv example
 ```bash
 python3 scripts/score.py examples/test-run/pishcheprom-b2b/companies.csv examples/test-run/pishcheprom-b2b/scoring.json scored.csv
 ```
-Посмотреть в мини-CRM: скопируйте `assets/crm` в отдельную папку, замените в ней `config.json` на файл из `pishcheprom-b2b/crm/`, затем в этой папке `python3 server.py --import <путь к scored.csv>` и `python3 server.py`.
+Посмотреть в мини-CRM: скопируйте папку [lead-base-template](../../../lead-base-template/) в отдельное место, замените в ней `config.json` на файл из `pishcheprom-b2b/crm/`, затем в этой папке `python3 server.py --import <путь к scored.csv>` и `python3 server.py`.
 
 Признаки с датами в примере посчитаны на 30.11.2026 (колонка `vacancy_days`), поэтому результат одинаков в любой день.
